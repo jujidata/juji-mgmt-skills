@@ -1,9 +1,13 @@
 {
   "toolset": "open_api_identity",
-  "description": "验证据吉 API Key，并读取服务端从 Key 恢复出的可信身份。当前不提供采集记录搜索能力。",
+  "description": "验证据吉 API Key，发现采集项目字段并查询记录、数量和分组统计。",
   "execution": {
     "mode": "http",
-    "client": ["curl", "python-requests"],
+    "client": [
+      "python3 scripts/juji_api.py",
+      "curl",
+      "python-requests"
+    ],
     "not_via": "mcp",
     "config_file": "api-config.json",
     "default_base_url": "https://jujidata.com",
@@ -25,19 +29,296 @@
       "response_schema": {
         "type": "object",
         "properties": {
-          "auth_type": { "type": "string", "const": "api_key" },
-          "credential_id": { "type": "string" },
-          "user_id": { "type": "integer" },
-          "membership_id": { "type": "integer" },
-          "enterprise_id": { "type": "integer" },
-          "scopes": { "type": "array", "items": { "type": "string" } },
-          "expires_at": { "type": "string", "format": "date-time" }
+          "auth_type": {
+            "type": "string",
+            "const": "api_key"
+          },
+          "credential_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "membership_id": {
+            "type": "integer"
+          },
+          "enterprise_id": {
+            "type": "integer"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         },
-        "required": ["auth_type", "credential_id", "user_id", "membership_id", "enterprise_id", "scopes", "expires_at"]
+        "required": [
+          "auth_type",
+          "credential_id",
+          "user_id",
+          "membership_id",
+          "enterprise_id",
+          "scopes",
+          "expires_at"
+        ]
       },
       "examples": {
         "curl": "curl --fail-with-body -sS \"${BASE_URL}/api/open-api/v1/me\" -H \"X-API-Key: ${API_KEY}\" -H \"Accept: application/json\"",
         "python_requests": "requests.get(f\"{base_url}/api/open-api/v1/me\", headers={\"X-API-Key\": api_key, \"Accept\": \"application/json\"}, timeout=30)"
+      }
+    },
+    {
+      "name": "get_collection_project_fields",
+      "description": "读取授权采集项目的系统、模板和历史字段。按 label、name 匹配用户所指字段，使用返回的 field_id、type、options 和 operators 构造下一步查询。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "授权采集项目的 ID"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "api": {
+        "method": "GET",
+        "url": "/api/open-api/v1/projects/{project_id}/fields",
+        "path_parameters": [
+          "project_id"
+        ],
+        "query_parameters": []
+      },
+      "response_fields": {
+        "project_id": "采集项目 ID",
+        "project_type": "collection",
+        "fields": [
+          {
+            "field_id": "查询时使用的完整字段 ID，包含 system. 或 collection. 前缀",
+            "name": "字段原名",
+            "label": "显示名称",
+            "type": "string、number、boolean、datetime、single_select、multi_select、image、file 或 json",
+            "source": "system、template 或 historical",
+            "required": "是否必填，历史和系统字段可为 null",
+            "before_capture": "是否为前置采集字段，历史和系统字段可为 null",
+            "options": "枚举选项，包含 value 和 label。筛选时使用 value",
+            "operators": "支持的筛选运算符",
+            "sortable": "是否支持排序",
+            "groupable": "是否支持分组"
+          }
+        ]
+      },
+      "examples": {
+        "cli": "python3 scripts/juji_api.py get_collection_project_fields --params '{\"project_id\":123}'"
+      }
+    },
+    {
+      "name": "query_collection_project_data",
+      "description": "在指定采集项目内按字段查询记录、统计总数或分组。先调用 get_collection_project_fields 确认字段 ID、类型和运算符。此 POST 只读。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "授权采集项目的 ID，仅用于路径"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "records",
+              "count",
+              "group"
+            ]
+          },
+          "filters": {
+            "$ref": "#/$defs/filter"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/field_id"
+            },
+            "description": "records 模式选择需要返回的字段"
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field_id": {
+                  "$ref": "#/$defs/field_id"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "default": "asc"
+                }
+              },
+              "required": [
+                "field_id"
+              ],
+              "additionalProperties": false
+            },
+            "description": "records 使用可排序字段，group 使用分组字段或 count"
+          },
+          "group_by": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/field_id"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "field_id": {
+                      "$ref": "#/$defs/field_id"
+                    },
+                    "interval": {
+                      "type": "string",
+                      "enum": [
+                        "day",
+                        "week",
+                        "month"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field_id"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "description": "group 模式必填，只用可分组字段。时间字段可指定 interval"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "include_deleted": {
+            "type": "boolean",
+            "description": "明确需要把已删除任务纳入统计时使用"
+          },
+          "timezone": {
+            "type": "string",
+            "default": "Asia/Shanghai",
+            "description": "时间分组使用的 IANA 时区"
+          }
+        },
+        "required": [
+          "project_id",
+          "mode"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "field_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "使用字段查询返回的完整 ID"
+          },
+          "filter": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "field_id": {
+                    "$ref": "#/$defs/field_id"
+                  },
+                  "operator": {
+                    "type": "string",
+                    "description": "字段定义中支持的运算符"
+                  },
+                  "value": {
+                    "description": "与字段类型及运算符匹配的 JSON 值。空值判断省略 value"
+                  }
+                },
+                "required": [
+                  "field_id",
+                  "operator"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "logic": {
+                    "type": "string",
+                    "enum": [
+                      "and",
+                      "or"
+                    ]
+                  },
+                  "conditions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/filter"
+                    }
+                  }
+                },
+                "required": [
+                  "logic",
+                  "conditions"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "api": {
+        "method": "POST",
+        "url": "/api/open-api/v1/projects/{project_id}/data/query",
+        "path_parameters": [
+          "project_id"
+        ],
+        "query_parameters": [],
+        "body_parameters": [
+          "mode",
+          "filters",
+          "fields",
+          "sort",
+          "group_by",
+          "page",
+          "page_size",
+          "include_deleted",
+          "timezone"
+        ]
+      },
+      "response_fields": {
+        "project_id": "采集项目 ID",
+        "mode": "records、count 或 group",
+        "total_count": "符合条件的全部采集任务数",
+        "page": "当前页，count 模式为 null",
+        "page_size": "每页条数，count 模式为 null",
+        "total_pages": "记录或分组总页数，count 模式为 null",
+        "total_groups": "分组总数，其他模式为 null",
+        "records": "当前页记录，每行以 field_id 为键。媒体字段返回是否存在",
+        "groups": "当前页分组，每行以分组 field_id 为键，count 为组内任务数"
+      },
+      "examples": {
+        "cli": "python3 scripts/juji_api.py query_collection_project_data --params '{\"project_id\":123,\"mode\":\"group\",\"group_by\":[\"system.collection_status\"],\"page_size\":100}'"
       }
     }
   ]

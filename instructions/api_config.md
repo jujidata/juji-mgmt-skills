@@ -1,6 +1,6 @@
 # API 配置与调用说明
 
-使用 `tools/` 中的任何能力前，必须先配置并验证 `api-config.json`。调用方式是 **curl** 或 **Python requests**，不是 MCP。
+使用 `tools/` 中的任何能力前，必须先配置并验证 `api-config.json`。可以运行 `scripts/juji_api.py`，也可使用 curl 或 Python requests。
 
 ## 1. 配置文件
 
@@ -32,7 +32,7 @@ Key 默认有效期为 14 天，可由同一企业的管理员撤销。用户的
 - 默认 Base URL：`https://jujidata.com`
 - 开放 API 前缀：`/api/open-api/v1`
 - 认证请求头：`X-API-Key: <api_key>`
-- 只使用 GET 请求。
+- 使用工具声明的 HTTP 方法。采集数据查询用 POST 传复杂筛选条件，接口只读。
 - 认证只使用 `X-API-Key` 请求头。
 - 不要把 `enterprise_id`、`user_id` 或 `membership_id` 作为客户端权限参数；服务端从 Key 恢复可信身份。
 
@@ -41,6 +41,11 @@ Key 默认有效期为 14 天，可由同一企业的管理员撤销。用户的
 当 `api-config.json` 中 `insecure_skip_verify` 为 `true` 时，表示正在连接本地部署的测试服务（通常使用自签名证书）。此时所有 curl 调用需附加 `-k`（即 `--insecure`），Python requests 调用需附加 `verify=False`，否则会因证书校验失败而返回 HTTP 000。该开关仅用于本地开发测试；正式环境必须移除该字段或设为 `false`，保持默认严格校验。
 
 ## 4. 快速验证
+
+```bash
+python3 scripts/juji_api.py verify_api_key
+python3 scripts/juji_api.py get_current_enterprise
+```
 
 ### curl
 

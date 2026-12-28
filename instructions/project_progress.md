@@ -88,7 +88,7 @@ python scripts/data_summary.py --kind project-statistics --project-type collecti
 
 ## 汇报流程
 
-1. 用户只给项目名称时，按指定项目类型分页查询并匹配；未指定类型时分别查询两种类型，同名时列出候选 ID 请求确认。
+1. 用户只给项目名称时，按指定项目类型分页查询并匹配。未指定类型时分别查询两种类型，同名时按 [向用户确认](../SKILL.md#向用户确认) 的流程，列出候选项目类型及 ID。
 2. 获取项目详情和统计数据，根据项目详情中的 `project_type` 区分项目。
 3. 使用 `scripts/data_summary.py --kind project-statistics --project-type <annotation|collection>` 生成对应的结构化摘要。
 4. 用户明确需要图表时，标注项目可使用 `scripts/chart_visualization.py --kind project-statistics`；采集项目不要使用该图表，因为它展示的是标注项目指标。

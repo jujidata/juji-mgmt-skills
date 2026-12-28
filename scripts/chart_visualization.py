@@ -9,6 +9,11 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Mapping
 
+if __package__:
+    from . import collection_chart
+else:
+    import collection_chart
+
 
 WORK_METRICS = {
     "annotated": "标注",
@@ -63,18 +68,11 @@ def save_bar_chart(
     chart_data: list[dict[str, Any]], output_path: str, title: str
 ) -> str:
     """保存柱状图并返回输出路径。"""
-    plt = _get_pyplot()
-
-    labels = [str(row["label"]) for row in chart_data]
-    values = [int(row["value"]) for row in chart_data]
-    figure, axes = plt.subplots()
-    axes.bar(labels, values)
-    axes.set_title(title)
-    axes.set_ylabel("数量")
-    axes.tick_params(axis="x", labelrotation=25)
-    figure.tight_layout()
-    figure.savefig(output_path)
-    plt.close(figure)
+    data = [
+        {**row, "label": str(row["label"]), "value": int(row["value"])}
+        for row in chart_data
+    ]
+    collection_chart.save_bar_chart(data, output_path, title, x_label="")
     return output_path
 
 
@@ -208,7 +206,12 @@ def _load_json(path: str) -> Mapping[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    if not any(arg == "--kind" or arg.startswith("--kind=") for arg in sys.argv[1:]):
+        if "-h" not in sys.argv[1:] and "--help" not in sys.argv[1:]:
+            return collection_chart.main()
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog="采集分组统计与状态图参数见 python3 scripts/collection_chart.py --help。"
+    )
     parser.add_argument(
         "--kind",
         required=True,
@@ -238,6 +241,8 @@ def main() -> int:
         default_title = "企业成员角色分布"
     else:
         data = build_project_statistics_chart_data(payload)
+        for row in data:
+            row["status"] = row["label"]
         default_title = "项目任务统计"
     print(save_bar_chart(data, args.output, args.title or default_title))
     return 0
